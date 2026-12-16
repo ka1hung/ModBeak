@@ -9,6 +9,10 @@ export const MINIMISE = "M1 9.5H10";
 export const MAXIMISE = "M1 1H10V10H1Z";
 export const RESTORE = "M1 3.5H7.5V10H1ZM3.5 3.5V1H10V7.5H7.5";
 export const CLOSE = "M1 1L10 10M10 1L1 10";
+export const CASCADE = "M3.5 3.5H10V10H3.5ZM3.5 7.5H1V1H7.5V3.5";
+export const ROWS = "M1 1H10V10H1ZM1 5.5H10";
+export const COLS = "M1 1H10V10H1ZM5.5 1V10";
+export const GRID = "M1 1H10V10H1ZM1 5.5H10M5.5 1V10";
 
 export const Bird = ({ size = 30 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="8 2 92 86" aria-hidden="true">

@@ -1,6 +1,6 @@
 import type { Layout } from "../layout";
 import { inScope, owners, resetCounters, saveUI, setAll, setLayout, toggleConn, useApp } from "../state";
-import { addWatch } from "./TopBar";
+import { CASCADE, COLS, GRID, Icon, ROWS } from "./icons";
 
 export function Header() {
   const { devices, simulators, selected, conns, ui } = useApp();
@@ -38,25 +38,39 @@ export function Header() {
   );
 }
 
+const LAYOUTS: [Layout, string][] = [["Cascade", CASCADE], ["Rows", ROWS], ["Cols", COLS], ["Grid", GRID]];
+const GROUP = "flex flex-none gap-0.5 rounded-[5px] bg-raised p-0.5";
+const segment = (on: boolean) =>
+  `flex h-[22px] flex-none items-center justify-center rounded-[3px] font-medium ${on ? "bg-panel ring-1 ring-line" : "text-muted hover:bg-text/8 hover:text-text"}`;
+
 export function Toolbar() {
   const all = useApp((s) => s.ui.allDevices);
   const layout = useApp((s) => s.layout);
   const count = useApp((s) => inScope(s).length);
-  const b = (name: string, run: () => void, on?: boolean, gap?: boolean) => (
-    <button type="button" key={name} aria-pressed={on} onClick={run}
-      className={`h-[26px] flex-none rounded px-[9px] text-xs font-medium ${gap ? "ml-3.5" : ""} ${on ? "bg-accentbg" : "hover:bg-text/8"}`}>{name}</button>
+  const scope = (name: string, value: boolean) => (
+    <button type="button" aria-pressed={all === value} onClick={() => saveUI({ allDevices: value })} className={`${segment(all === value)} px-2.5`}>{name}</button>
+  );
+  const action = (name: string, run: () => void) => (
+    <button type="button" onClick={run} className="h-[26px] flex-none rounded px-2 font-medium text-muted hover:bg-text/8 hover:text-text">{name}</button>
   );
   return (
-    <div className="flex h-9 flex-none items-center gap-0.5 overflow-x-auto overflow-y-hidden border-y border-line bg-panel pr-2.5 pl-3.5 text-xs">
-      <span className="mr-2.5 flex-none text-muted">Watches <b className="font-semibold text-text">{count}</b></span>
-      {b("This device", () => saveUI({ allDevices: false }), !all)}
-      {b("All devices", () => saveUI({ allDevices: true }), all)}
-      {(["Cascade", "Rows", "Cols", "Grid"] as Layout[]).map((l, i) => b(l, () => setLayout(l), layout === l, i === 0))}
-      {b("Show all", () => setAll("normal"), undefined, true)}
-      {b("Close all", () => setAll("hidden"))}
-      {b("Reset counters", resetCounters)}
-      <span className="flex-1" />
-      <button type="button" className="h-[26px] flex-none rounded border border-line px-[11px] font-semibold hover:bg-text/8" onClick={() => addWatch()}>+ New watch</button>
+    <div className="flex h-9 flex-none items-center gap-0.5 overflow-x-auto overflow-y-hidden border-y border-line bg-panel px-2.5 text-xs">
+      <div role="group" aria-label="Scope" className={GROUP}>
+        {scope("This device", false)}
+        {scope("All devices", true)}
+      </div>
+      <span className="ml-2 flex-none text-muted">{count} watch{count === 1 ? "" : "es"}</span>
+      <span className="min-w-3 flex-1" />
+      <div role="group" aria-label="Layout" className={GROUP}>
+        {LAYOUTS.map(([name, icon]) => (
+          <button type="button" key={name} title={name} aria-label={name} aria-pressed={layout === name} onClick={() => setLayout(name)}
+            className={`${segment(layout === name)} w-7`}><Icon d={icon} size={13} width={1} /></button>
+        ))}
+      </div>
+      <span className="mx-2 h-4 w-px flex-none bg-line" />
+      {action("Show all", () => setAll("normal"))}
+      {action("Close all", () => setAll("hidden"))}
+      {action("Reset counters", resetCounters)}
     </div>
   );
 }
