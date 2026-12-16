@@ -1,0 +1,23 @@
+# AppArmor profile for ModBeak.
+#
+# ModBeak's UI runs in WebKitGTK, which sandboxes its web process with
+# bubblewrap (bwrap). That needs unprivileged user namespaces, which
+# Ubuntu 23.10+ blocks unless an AppArmor profile allows them
+# (kernel.apparmor_restrict_unprivileged_userns=1). This profile only grants
+# that permission to ModBeak itself, the same way Ubuntu ships profiles for
+# Chrome, VS Code and Epiphany; it does not otherwise confine the app.
+#
+# The .deb installs it automatically. For the .tar.gz, copy the binary to
+# /usr/local/bin/ModBeak (or edit the path below), then:
+#   sudo cp modbeak /etc/apparmor.d/modbeak
+#   sudo apparmor_parser -r /etc/apparmor.d/modbeak
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile modbeak /usr/local/bin/ModBeak flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/modbeak>
+}

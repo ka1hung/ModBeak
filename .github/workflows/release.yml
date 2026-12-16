@@ -2,120 +2,149 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ["v*"]
+  # Manual run from the Actions tab: creates the tag and release itself.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag to create, e.g. v0.1.0-alpha.1"
+        required: true
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  WAILS_VERSION: v3.1.0
+  VERSION: ${{ inputs.version || github.ref_name }}
+  VERSION_LDFLAG: -X=github.com/ka1hung/modbeak/internal/app.Version=${{ inputs.version || github.ref_name }}
 
 jobs:
-  # macOS — Apple Silicon (arm64). `macos-latest` on GitHub-hosted runners
-  # is an M1/M2 image, so this build is natively arm64. Intel-mac users will
-  # need to run via Rosetta until we add a separate x64 job.
-  build-macos-arm64:
-    runs-on: macos-latest
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-latest # Apple Silicon runner
     steps:
       - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-go@v5
         with:
-          flutter-version: '3.41.9'
-          channel: stable
+          go-version-file: go.mod
           cache: true
-
-      # libserialport's CocoaPods spec builds the C lib from source via
-      # autotools, which need these brew packages.
-      - name: Install libserialport build deps
-        run: brew install automake autoconf libtool pkg-config
-
-      - run: flutter pub get
-      - run: flutter build macos --release
-
-      - name: Package .app into zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install wails3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+      - name: Build arm64 .app
+        run: wails3 task darwin:package ARCH=arm64 EXTRA_LDFLAGS="${VERSION_LDFLAG}"
+      - name: Zip
         run: |
-          cd build/macos/Build/Products/Release
-          zip -r -y "modbeak-macos-arm64-${GITHUB_REF_NAME}.zip" ModBeak.app
-
+          mkdir -p dist
+          mkdir -p pkg && cp -R bin/ModBeak.app LICENSE THIRD_PARTY_NOTICES.txt README.md pkg/
+          (cd pkg && ditto -c -k --sequesterRsrc . "../dist/ModBeak-${VERSION}-macos-arm64.zip")
       - uses: actions/upload-artifact@v4
         with:
-          name: modbeak-macos-arm64
-          path: build/macos/Build/Products/Release/modbeak-macos-arm64-*.zip
+          name: macos
+          path: dist/*
+          if-no-files-found: error
 
-  # Windows — x64. `windows-latest` is Windows Server 2022 x64.
-  build-windows-x64:
+  windows:
+    name: Windows (x64)
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-go@v5
         with:
-          flutter-version: '3.41.9'
-          channel: stable
+          go-version-file: go.mod
           cache: true
-
-      - run: flutter pub get
-      - run: flutter build windows --release
-
-      - name: Package Release folder into zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install wails3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+      - name: Build
+        run: wails3 task windows:build EXTRA_LDFLAGS="${VERSION_LDFLAG}"
+      - name: Zip
         shell: pwsh
         run: |
-          Compress-Archive `
-            -Path build/windows/x64/runner/Release/* `
-            -DestinationPath "modbeak-windows-x64-${env:GITHUB_REF_NAME}.zip"
-
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path bin/ModBeak.exe, LICENSE, THIRD_PARTY_NOTICES.txt, README.md, -DestinationPath "dist/ModBeak-$env:VERSION-windows-x64.zip"
+      - name: NSIS installer (optional)
+        continue-on-error: true
+        run: |
+          choco install nsis -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          wails3 task windows:package EXTRA_LDFLAGS="${VERSION_LDFLAG}"
+          cp bin/ModBeak-amd64-installer.exe "dist/ModBeak-${VERSION}-windows-x64-setup.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: modbeak-windows-x64
-          path: modbeak-windows-x64-*.zip
+          name: windows
+          path: dist/*
+          if-no-files-found: error
 
-  # Linux — x64. `ubuntu-latest` is Ubuntu 22.04 x64.
-  build-linux-x64:
-    runs-on: ubuntu-latest
+  linux:
+    name: Linux (x64)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.41.9'
-          channel: stable
-          cache: true
-
-      - name: Install Linux build deps
+      - name: Install GTK4 / WebKitGTK 6 dev packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            ninja-build clang cmake pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-12-dev \
-            libserialport-dev
-
-      - run: flutter pub get
-      - run: flutter build linux --release
-
-      - name: Package bundle into tar.gz
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install wails3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}
+      - name: Build
+        run: wails3 task linux:build EXTRA_LDFLAGS="${VERSION_LDFLAG}"
+      - name: Tarball
         run: |
-          cd build/linux/x64/release/bundle
-          tar -czf "../../../../../modbeak-linux-x64-${GITHUB_REF_NAME}.tar.gz" .
-
+          mkdir -p dist
+          tar -czf "dist/ModBeak-${VERSION}-linux-x64.tar.gz" -C bin ModBeak -C .. LICENSE THIRD_PARTY_NOTICES.txt README.md -C build/linux apparmor/modbeak
+      - name: .deb package (optional)
+        continue-on-error: true
+        run: |
+          wails3 task linux:create:deb EXTRA_LDFLAGS="${VERSION_LDFLAG}"
+          deb=$(ls bin/*.deb | head -n1)
+          cp "$deb" "dist/ModBeak-${VERSION}-linux-x64.deb"
       - uses: actions/upload-artifact@v4
         with:
-          name: modbeak-linux-x64
-          path: modbeak-linux-x64-*.tar.gz
+          name: linux
+          path: dist/*
+          if-no-files-found: error
 
   release:
-    needs:
-      - build-macos-arm64
-      - build-windows-x64
-      - build-linux-x64
-    runs-on: ubuntu-latest
+    name: Publish GitHub Release
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          path: dist
           merge-multiple: true
-
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          files: dist/*
+          tag_name: ${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          draft: false
-          prerelease: false
+          prerelease: ${{ contains(env.VERSION, '-') }}

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=ModBeak
+Comment=Modbus TCP / RTU scanner and simulator
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/ModBeak %u
+Terminal=false
+Type=Application
+Icon=ModBeak
+Categories=Development;Utility;
+StartupWMClass=ModBeak
+
+ 
