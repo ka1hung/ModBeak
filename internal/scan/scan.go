@@ -214,9 +214,7 @@ func (h *Hub) poll(ctx context.Context, d store.Device, c *modbus.Client) {
 }
 
 func (h *Hub) fetch(ctx context.Context, c *modbus.Client, w store.Watch) {
-	start := time.Now()
-	raw, err := c.Read(ctx, byte(w.UnitID), w.FunctionCode, w.StartAddress-1, w.Quantity)
-	took := time.Since(start)
+	raw, took, err := c.ReadTimed(ctx, byte(w.UnitID), w.FunctionCode, w.StartAddress-1, w.Quantity)
 	if errors.Is(err, modbus.ErrDisconnected) || ctx.Err() != nil {
 		return // reported once by run
 	}

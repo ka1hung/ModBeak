@@ -70,6 +70,9 @@ func DialTCP(ctx context.Context, addr string, opt Options) (*Client, error) {
 		if errors.As(err, &ne) && ne.Timeout() {
 			return nil, fmt.Errorf("connect timeout after %d ms", opt.Timeout.Milliseconds())
 		}
+		if errors.Is(err, errRefused) {
+			return nil, fmt.Errorf("connection refused: nothing is listening on %s", addr)
+		}
 		return nil, err
 	}
 	return newClient(c, false, opt), nil
@@ -116,25 +119,32 @@ func (c *Client) emit(tx bool, pair uint64, b []byte) {
 
 // Do sends a request PDU and returns the response PDU.
 func (c *Client) Do(ctx context.Context, unit byte, pdu []byte) ([]byte, error) {
+	res, _, err := c.do(ctx, unit, pdu)
+	return res, err
+}
+
+// do also returns the time from sending to the answer, without the wait for
+// other requests or the gap.
+func (c *Client) do(ctx context.Context, unit byte, pdu []byte) (res []byte, took time.Duration, err error) {
 	if c.opt.Serialize {
 		select {
 		case c.turn <- struct{}{}:
 		case <-c.done:
-			return nil, ErrDisconnected
+			return nil, took, ErrDisconnected
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, took, ctx.Err()
 		}
 		defer func() { <-c.turn }()
 		if wait := c.opt.Gap - time.Since(c.last); wait > 0 {
 			if err := c.sleep(ctx, wait); err != nil {
-				return nil, err
+				return nil, took, err
 			}
 		}
 		c.last = time.Now()
 	}
 	select {
 	case <-c.done:
-		return nil, ErrDisconnected
+		return nil, took, ErrDisconnected
 	default:
 	}
 
@@ -166,26 +176,28 @@ func (c *Client) Do(ctx context.Context, unit byte, pdu []byte) ([]byte, error) 
 	}()
 
 	c.writeMu.Lock()
+	start := time.Now()
+	defer func() { took = time.Since(start) }()
 	c.emit(true, cl.pair, frame)
 	if nc, ok := c.rw.(net.Conn); ok {
 		_ = nc.SetWriteDeadline(time.Now().Add(c.opt.Timeout))
 	}
-	_, err := c.rw.Write(frame)
+	_, err = c.rw.Write(frame)
 	c.writeMu.Unlock()
 	if err != nil {
 		c.shutdown(true)
-		return nil, ErrDisconnected
+		return nil, took, ErrDisconnected
 	}
 
 	t := time.NewTimer(c.opt.Timeout)
 	defer t.Stop()
 	select {
 	case r := <-cl.result:
-		return r.pdu, r.err
+		return r.pdu, took, r.err
 	case <-c.done:
-		return nil, ErrDisconnected
+		return nil, took, ErrDisconnected
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, took, ctx.Err()
 	case <-t.C:
 		var part []byte
 		if c.rtu {
@@ -196,9 +208,9 @@ func (c *Client) Do(ctx context.Context, unit byte, pdu []byte) ([]byte, error) 
 		if len(part) > 0 {
 			// Garbage or half a frame: show it, it usually means wrong serial settings.
 			c.emit(false, cl.pair, part)
-			return nil, fmt.Errorf("incomplete response: %d of %d bytes", len(part), cl.want)
+			return nil, took, fmt.Errorf("incomplete response: %d of %d bytes", len(part), cl.want)
 		}
-		return nil, TimeoutError(c.opt.Timeout)
+		return nil, took, TimeoutError(c.opt.Timeout)
 	}
 }
 
@@ -314,27 +326,33 @@ func (cl *call) check(unit byte, pdu []byte) result {
 
 // Read runs FC 01-04. Bits are returned as 0 or 1.
 func (c *Client) Read(ctx context.Context, unit byte, fc, addr, qty int) ([]uint16, error) {
+	v, _, err := c.ReadTimed(ctx, unit, fc, addr, qty)
+	return v, err
+}
+
+// ReadTimed is Read that also returns the response time of the device.
+func (c *Client) ReadTimed(ctx context.Context, unit byte, fc, addr, qty int) (v []uint16, took time.Duration, err error) {
 	if fc < ReadCoils || fc > ReadInput {
-		return nil, fmt.Errorf("unsupported function code %d", fc)
+		return nil, took, fmt.Errorf("unsupported function code %d", fc)
 	}
 	if addr < 0 || qty < 1 || addr+qty > math.MaxUint16+1 {
-		return nil, errors.New("address out of range")
+		return nil, took, errors.New("address out of range")
 	}
-	res, err := c.Do(ctx, unit, put16(put16([]byte{byte(fc)}, addr), qty))
+	res, took, err := c.do(ctx, unit, put16(put16([]byte{byte(fc)}, addr), qty))
 	if err != nil {
-		return nil, err
+		return nil, took, err
 	}
 	n := qty * 2
 	if IsBit(fc) {
 		n = (qty + 7) / 8
 	}
 	if len(res) < 2 || int(res[1]) != n || len(res) < 2+n {
-		return nil, errors.New("response has the wrong length")
+		return nil, took, errors.New("response has the wrong length")
 	}
 	if IsBit(fc) {
-		return UnpackBits(res[2:], qty), nil
+		return UnpackBits(res[2:], qty), took, nil
 	}
-	return UnpackRegs(res[2 : 2+n]), nil
+	return UnpackRegs(res[2 : 2+n]), took, nil
 }
 
 // WriteCoil runs FC 05.

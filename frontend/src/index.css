@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  --cell: #282b30; --bg: #17181b; --panel: #1f2125; --raised: #2a2d32; --line: #43474f; --text: #eeede8; --muted: #a5a59e;
+  --accentbg: #3a3522; --accenttext: #fad65b; --accent: #fad65b; --onaccent: #211b05; --ok: #6fd0ae; --badbg: #3b2324;
+  --bad: #ff8b80; --tx: #93bcff; --warn: #ff9a62;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --cell: #efefeb; --bg: #e9e9e5; --panel: #fbfbf9; --raised: #dcdcd6; --line: #b4b4ac; --text: #1e1f22; --muted: #5a5b56;
+  --accentbg: #fbebae; --accenttext: #735400; --accent: #fad65b; --onaccent: #211b05; --ok: #0b6a4c; --badbg: #fadbd7;
+  --bad: #ab2318; --tx: #1f57ae; --warn: #9c3e0b;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-cell: var(--cell); --color-bg: var(--bg); --color-panel: var(--panel); --color-raised: var(--raised);
+  --color-line: var(--line); --color-text: var(--text); --color-muted: var(--muted); --color-accentbg: var(--accentbg);
+  --color-accenttext: var(--accenttext); --color-accent: var(--accent); --color-onaccent: var(--onaccent);
+  --color-ok: var(--ok); --color-badbg: var(--badbg); --color-bad: var(--bad); --color-tx: var(--tx); --color-warn: var(--warn);
+  --font-sans: "IBM Plex Sans", "Noto Sans TC", "Microsoft JhengHei UI", "PingFang TC", sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Menlo, monospace;
+}
+
+@layer base {
+  html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--font-sans); user-select: none; -webkit-user-select: none; cursor: default; }
+  button { white-space: nowrap; }
+  button:disabled { opacity: 0.5; }
+  :focus-visible { outline: 2px solid var(--accenttext); outline-offset: 1px; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border: 2px solid transparent; background-clip: content-box; border-radius: 5px; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.42); }
+}
+
+@layer components {
+  .field { height: 26px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: 12px var(--font-mono); padding: 0 5px; user-select: text; -webkit-user-select: text; }
+  .dlg .field { height: 32px; font-size: 13px; padding: 0 8px; width: 100%; }
+  .param { display: flex; align-items: center; gap: 5px; }
+  .btn { height: 32px; padding: 0 12px; border-radius: 5px; background: var(--raised); color: var(--text); font: 500 13px var(--font-sans); }
+  .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--raised) 88%, var(--text)); }
+  .btn.primary { background: var(--accent); color: var(--onaccent); font-weight: 600; padding: 0 18px; }
+  .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+  .quiet { border-radius: 4px; color: var(--text); }
+  .quiet:hover:not(:disabled) { background: color-mix(in srgb, transparent 92%, var(--text)); }
+  .no-bar::-webkit-scrollbar { display: none; }
+  .selectable { user-select: text; -webkit-user-select: text; cursor: text; }
+}
+
+.drag { --wails-draggable: drag; }
+.drag button { --wails-draggable: no-drag; }

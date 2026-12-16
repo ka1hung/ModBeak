@@ -206,8 +206,8 @@ func TestDialFailure(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := l.Addr().String()
 	_ = l.Close()
-	if _, err := DialTCP(context.Background(), addr, Options{Timeout: 3 * time.Second}); err == nil {
-		t.Error("connected to a closed port")
+	if _, err := DialTCP(context.Background(), addr, Options{Timeout: 3 * time.Second}); err == nil || !strings.Contains(err.Error(), "nothing is listening") {
+		t.Errorf("closed port: %v", err)
 	}
 }
 
@@ -246,8 +246,8 @@ func TestGapAndSerialize(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if _, err := c.Read(context.Background(), 1, 3, 0, 1); err != nil {
-				t.Error(err)
+			if _, took, err := c.ReadTimed(context.Background(), 1, 3, 0, 1); err != nil || took > 40*time.Millisecond {
+				t.Errorf("%v, %v; the gap must not count as response time", took, err)
 			}
 		})
 	}
