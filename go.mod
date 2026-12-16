@@ -2,7 +2,7 @@ module github.com/ka1hung/modbeak
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/wailsapp/wails/v3 v3.1.0
