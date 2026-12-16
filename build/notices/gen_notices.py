@@ -3,7 +3,7 @@
 app (Windows, macOS and Linux builds) and the npm packages bundled into the
 frontend. Run from the repository root:  python3 build/notices/gen_notices.py
 """
-import json, os, subprocess, sys
+import json, os, shutil, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LICENSE_NAMES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.txt", "COPYING", "LICENSE-MIT"]
@@ -41,7 +41,7 @@ def go_modules():
 
 
 def npm_packages():
-    res = subprocess.run(["npm", "ls", "--omit=dev", "--all", "--json", "--long"],
+    res = subprocess.run([shutil.which("npm"), "ls", "--omit=dev", "--all", "--json", "--long"],
                          cwd=os.path.join(ROOT, "frontend"), capture_output=True, text=True)
     data = json.loads(res.stdout)
     pkgs = {}
