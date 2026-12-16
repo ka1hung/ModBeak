@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path bin/ModBeak.exe, LICENSE, THIRD_PARTY_NOTICES.txt, README.md, -DestinationPath "dist/ModBeak-$env:VERSION-windows-x64.zip"
+          Compress-Archive -Path bin/ModBeak.exe, LICENSE, THIRD_PARTY_NOTICES.txt, README.md -DestinationPath "dist/ModBeak-$env:VERSION-windows-x64.zip"
       - name: NSIS installer (optional)
         continue-on-error: true
         run: |
